@@ -43,6 +43,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-syst
 .mini{display:inline-block;width:30px;height:30px;vertical-align:-7px;margin-right:6px}
 .mini svg{width:100%;height:100%;animation:slowspin 12s linear infinite}
 .copy{display:block;width:100%;box-sizing:border-box;margin-top:18px;padding:6px 0 0;text-align:center;font:10px/1.4 system-ui,-apple-system,"Noto Sans TC",sans-serif;color:rgba(120,120,120,.85);user-select:none;position:static}
+#shareBtn{margin:12px 0 0;width:100%;background:#fff;border-width:2px}#shareBtn[hidden]{display:none}
 .btns2{display:flex;gap:10px;margin-top:12px}.btns2 .close{margin:0;flex:1}
 .ttl{min-width:0}
 h1{font-size:24px;margin:0;font-weight:700;letter-spacing:1px;white-space:nowrap}
@@ -214,6 +215,7 @@ h1{font-size:24px;margin:0;font-weight:700;letter-spacing:1px;white-space:nowrap
   <div class="mbox">
     <div class="big">🎉</div>
     <div class="q" id="endText" style="text-align:center"></div>
+    <button type="button" class="close" id="shareBtn" hidden></button>
     <div class="btns2"><button type="button" class="close" id="endHome"></button><button type="button" class="close" id="again"></button></div>
   </div>
 </div>
@@ -269,6 +271,9 @@ const T = {
   bad:['答錯了。正確：','答错了。正确：','Incorrecto. Correcto:','Wrong. Correct:'],
   end:['完成！答對','完成！答对','¡Terminado! Aciertos','Done! Correct'],
   again:['再玩一次','再玩一次','Jugar otra vez','Play again'],
+  share:['分享成績','分享成绩','Compartir resultado','Share result'],
+  shareCopied:['已複製','已复制','Copiado','Copied'],
+  shareFail:['複製失敗','复制失败','No se pudo copiar','Copy failed'],
   close:['關閉','关闭','Cerrar','Close'],
   dict:['小字典','小字典','Mini diccionario','Mini dictionary'],
   help:['遊戲說明','游戏说明','Cómo se juega','How to play'],
@@ -884,7 +889,54 @@ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{st.dtab=b.data
 // 遊玩紀錄（game-kit parts/plays.js）：真的開始一局才記，10 題做完才算玩完
 function plStart(){try{window.HGPlays&&HGPlays.start(G.mode)}catch(e){}}
 function plEnd(){try{window.HGPlays&&HGPlays.end({score:st.score})}catch(e){}}
-function showEnd(){plEnd();$('#endText').textContent=tr('end')+' '+st.score+' / '+ROUNDS;$('#again').textContent=lab('again');$('#endHome').textContent=lab('menu');$('#end').hidden=false}
+function showEnd(){plEnd();$('#endText').textContent=tr('end')+' '+st.score+' / '+ROUNDS;$('#again').textContent=lab('again');$('#endHome').textContent=lab('menu');const sb=$('#shareBtn');sb.textContent=lab('share');sb.hidden=!(st.score>0);$('#end').hidden=false}
+
+/* =========================================================
+   分享成績（統一規則見 game-kit parts/share.js：外框空心、0 分不顯示；
+   這個結算視窗的按鈕列是「主選單｜再玩一次」，分享鈕放在它的正上方）
+   ========================================================= */
+/* SHARE-BEGIN（HGShare：來自 game-kit parts/share.js） */
+const HGShare = (() => {
+  async function copyText(s) {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(s); return true; } } catch (e) {}
+    try {
+      const ta = document.createElement('textarea'); ta.value = s; ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+      document.body.appendChild(ta); ta.select();
+      const r = document.execCommand('copy'); ta.remove(); return !!r;
+    } catch (e) { return false; }
+  }
+  async function send({ title, text, url }) {
+    if (navigator.share) {
+      try { await navigator.share({ title, text, url }); return 'shared'; }
+      catch (e) { if (e && e.name === 'AbortError') return 'aborted'; }   // 其他錯誤改走複製
+    }
+    return (await copyText(text + '\n' + url)) ? 'copied' : 'failed';
+  }
+  return { copyText, send };
+})();
+/* SHARE-END */
+const SHARE_URL='https://wangchiapin.github.io/dondeestayquehay/?ref=share';   // 公開頁＋分享記號
+const SHARE_MSG={
+  tw:(n,r)=>'我在「方位轉轉轉」'+r+' 題答對了 '+n+' 題！你也來試試',
+  cn:(n,r)=>'我在「方位转转转」'+r+' 题答对了 '+n+' 题！你也来试试',
+  es:(n,r)=>'¡En «¡Gira y ubica!» acerté '+n+' de '+r+' preguntas! Inténtalo tú también',
+  en:(n,r)=>'I got '+n+' of '+r+' right in "Spin and Locate"! Try it too'
+};
+let shareBusy=false,shareTimer=0;
+$('#shareBtn').onclick=async()=>{
+  if(shareBusy||st.score<=0)return;
+  shareBusy=true;
+  try{
+    const code=SETTINGS.lang==='es'?'es':SETTINGS.lang==='en'?'en':(simp()?'cn':'tw');
+    const r=await HGShare.send({title:tr('title')+' · ¡Gira y ubica!',text:SHARE_MSG[code](st.score,ROUNDS),url:SHARE_URL});
+    if(r==='copied'||r==='failed'){
+      const b=$('#shareBtn');b.textContent=lab(r==='copied'?'shareCopied':'shareFail');
+      clearTimeout(shareTimer);
+      shareTimer=setTimeout(()=>{shareTimer=0;b.textContent=lab('share');},2200);
+    }
+  }finally{shareBusy=false;}
+};
 $('#again').onclick=()=>{newGame();plStart()};
 $('#endHome').onclick=showHome;
 $('#startEasy').onclick=()=>startGame('easy');
@@ -920,6 +972,18 @@ newGame();setHomeAnimal();document.querySelector('#miniChar svg').innerHTML=DINO
     try { return String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').slice(0, 64); } catch (e) { return ''; }
   }
   var TZ = tzName();
+  /* ref：這個訪客是從哪裡進來的記號（例如 ?ref=share＝朋友分享的連結）。
+     只收英數字、底線、連字號，最長 16 字，統一小寫；其他一律忽略（規則也限制 1～16 字串）。
+     網址有 ?ref= 就記下並暫存在這個分頁（sessionStorage，同分頁的 iframe 讀得到、分頁關掉就消失）；
+     沒有就讀暫存。所以「首頁收到記號、遊戲頁（iframe）才寫紀錄」也記得到。 */
+  function cleanRef(x) { x = String(x == null ? '' : x).trim().toLowerCase(); return /^[a-z0-9_-]{1,16}$/.test(x) ? x : ''; }
+  function refName() {
+    var r = '';
+    try { r = cleanRef(new URLSearchParams(location.search).get('ref')); } catch (e) {}
+    try { if (r) sessionStorage.setItem('hg.ref', r); else r = cleanRef(sessionStorage.getItem('hg.ref')); } catch (e) {}
+    return r;
+  }
+  var REF = refName();
 
   function gid() { try { return (HG.gameFn ? HG.gameFn() : GAME) || GAME; } catch (e) { return GAME; } } // taiwan-life 這類共用引擎的遊戲可改寫 HGPlays.gameFn
   function day() { // 以台灣時間（UTC+8）算「哪一天」，方便老師對帳
@@ -961,6 +1025,7 @@ newGame();setHomeAnimal();document.querySelector('#miniChar svg').innerHTML=DINO
         var id = d + '_' + g + '_' + L.uid;
         var v = { game: g, day: d, uid: L.uid, at: L.F.serverTimestamp() };
         if (TZ) v.tz = TZ;
+        if (REF) v.ref = REF;
         return L.F.setDoc(L.F.doc(L.db, 'visits', id), v)
           .then(function () { ls(key, d); });
       }).catch(function () {});
@@ -973,6 +1038,7 @@ newGame();setHomeAnimal();document.querySelector('#miniChar svg').innerHTML=DINO
         var data = { game: gid(), level: mine.level, uid: L.uid, name: getName(name), day: day(),
                      startedAt: L.F.serverTimestamp(), done: false };
         if (TZ) data.tz = TZ;
+        if (REF) data.ref = REF;
         return L.F.addDoc(L.F.collection(L.db, 'plays'), data).then(function (ref) {
           mine.id = ref.id; if (mine.pendingEnd) HG._finish(mine, mine.pendingEnd);
         });
