@@ -48,7 +48,7 @@
 ## 相關
 - 已放進「華語老師分享區」（`cadadiaunosminutos-share-zone`），分類「文法與句子」。
 - 遊玩紀錄可在分享區後台的「📈 遊玩紀錄」看到。
-- 還沒有接「老師管理中心」後台。
+- 還沒有接「華師工具箱」後台。
 
 ## 測試
 `node tests/test.js`（需要 Playwright；用本機小伺服器開 `index.html`）
